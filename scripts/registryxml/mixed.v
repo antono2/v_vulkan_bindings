@@ -8,6 +8,11 @@ import strings
 
 const whitespace_marker = '\ufff9'
 
+struct EntityDecoding {
+	attributes bool
+	text       bool
+}
+
 pub fn read_mixed(path string) !xml.XMLNode {
 	source := os.read_file(path)!
 	if source.contains(whitespace_marker) {
@@ -18,7 +23,12 @@ pub fn read_mixed(path string) !xml.XMLNode {
 	if document.root.name != 'registry' {
 		return error('expected a Vulkan registry in ${path}')
 	}
-	return unescape_node(document.root)
+	// Older V XML readers return raw entity references. Newer readers decode them during parsing.
+	probe := xml.XMLDocument.from_string('<probe value="&amp;">&amp;</probe>')!
+	return restore_text(document.root, EntityDecoding{
+		attributes: probe.root.attributes['value'] == '&'
+		text:       probe.root.children[0] == xml.XMLNodeContents('&')
+	})
 }
 
 fn markup_end(input string, start int) !int {
@@ -83,20 +93,20 @@ fn preserve_text(source string) !string {
 	return output.str()
 }
 
-fn unescape_node(node xml.XMLNode) !xml.XMLNode {
+fn restore_text(node xml.XMLNode, decoded EntityDecoding) !xml.XMLNode {
 	mut attributes := map[string]string{}
 	for key, value in node.attributes {
-		attributes[key] = unescape(value)!
+		attributes[key] = if decoded.attributes { value } else { unescape(value)! }
 	}
 	mut content := []xml.XMLNodeContents{cap: node.children.len}
 	for child in node.children {
 		match child {
 			string {
 				text := child.replace(whitespace_marker, '')
-				content << unescape(text)!
+				content << if decoded.text { text } else { unescape(text)! }
 			}
 			xml.XMLNode {
-				content << unescape_node(child)!
+				content << restore_text(child, decoded)!
 			}
 			else {
 				content << child

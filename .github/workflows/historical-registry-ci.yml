@@ -22,7 +22,9 @@ jobs:
         with:
           version: 0.5.2
       - name: Reproduce the committed API and its introductions
-        run: v run scripts/check_historical_registry.vsh snapshot
+        run: |
+          v test scripts/registryxml
+          v run scripts/check_historical_registry.vsh snapshot
 
   registry-generator-compat:
     name: Vulkan-Docs ${{ matrix.version }} generator interface
